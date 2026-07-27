@@ -7,6 +7,7 @@ use std::borrow::Cow;
 use crate::chains::sui::test_cases::{transfer_d4ay9tdb, PRIVATE_KEY_54E80D76, SENDER_54E80D76};
 use tw_any_coin::test_utils::sign_utils::{AnySignerHelper, CompilerHelper, PreImageHelper};
 use tw_coin_registry::coin_type::CoinType;
+use tw_encoding::base64::{self, STANDARD};
 use tw_encoding::hex::{DecodeHex, ToHex};
 use tw_keypair::ed25519;
 use tw_keypair::traits::{KeyPairTrait, SigningKeyTrait};
@@ -52,6 +53,16 @@ fn test_sui_compile_impl(args: SuiCompileArgs) {
     assert_eq!(output.error, SigningError::OK);
     assert_eq!(output.unsigned_tx, args.unsigned_tx_data);
     assert_eq!(output.signature, args.signature);
+    // The raw bytes must carry exactly the same value as their base64 counterparts.
+    // They are what `ExecuteTransactionRequest` of the gRPC API expects.
+    assert_eq!(
+        base64::encode(&output.unsigned_tx_bytes, STANDARD),
+        args.unsigned_tx_data
+    );
+    assert_eq!(
+        base64::encode(&output.signature_bytes, STANDARD),
+        args.signature
+    );
 }
 
 #[test]
@@ -75,6 +86,7 @@ fn test_sui_compile_transfer() {
 fn test_sui_compile_direct_transfer() {
     let direct = Proto::SignDirect {
         unsigned_tx_msg: transfer_d4ay9tdb::UNSIGNED_TX.into(),
+        ..Proto::SignDirect::default()
     };
 
     let input = Proto::SigningInput {
@@ -112,6 +124,64 @@ fn test_sui_compile_raw_json() {
         unsigned_tx_data: expected_unsigned_tx_data,
         signature: "ABl18CtTKml1sbI+HC1ciDlew7NiizEUK2KYfOgEDFVvrCcYbV2TSQI6lBkT710s+L+HrASGVvxVj/igpgB+dAyF69FEH+T5VPvl3GB3vwCOEZpeJpKXxvcIPQAdKsh2/g=="
     });
+}
+
+/// The version 2 format emitted by `Transaction.toJSON()` of the `@mysten/sui` 2.x SDK
+/// must produce exactly the same transaction as its version 1 counterpart.
+#[test]
+fn test_sui_compile_raw_json_v2() {
+    let raw_json = Cow::Borrowed(include_str!("fixtures/aftermath_tx_1_v2.json"));
+    let input = Proto::SigningInput {
+        transaction_payload: TransactionType::raw_json(raw_json),
+        private_key: PRIVATE_KEY_54E80D76.decode_hex().unwrap().into(),
+        ..Proto::SigningInput::default()
+    };
+
+    let expected_json = include_str!("./fixtures/aftermath_tx_1_serialized.json"); // Generated via aftermath-sdk
+    let expected: serde_json::Value = serde_json::from_str(expected_json).unwrap();
+    let expected_unsigned_tx_data = expected["serializedTransaction"].as_str().unwrap();
+    test_sui_compile_impl(SuiCompileArgs {
+        input,
+        private_key: PRIVATE_KEY_54E80D76,
+        tx_hash: "75fe8ed844ab7e84c18051e808693b22c63a7e291d66b2e3a9336cc20730ac0e",
+        unsigned_tx_data: expected_unsigned_tx_data,
+        signature: "ABl18CtTKml1sbI+HC1ciDlew7NiizEUK2KYfOgEDFVvrCcYbV2TSQI6lBkT710s+L+HrASGVvxVj/igpgB+dAyF69FEH+T5VPvl3GB3vwCOEZpeJpKXxvcIPQAdKsh2/g=="
+    });
+}
+
+/// Unresolved inputs require a network lookup, so they cannot be signed offline.
+#[test]
+fn test_sui_raw_json_v2_rejects_unresolved_input() {
+    let raw_json = r#"{
+        "version": 2,
+        "sender": "0xfc3af6dd6dc614cc6ee17974033d76116843536f9b3e0524b4d48c54bfb9472d",
+        "expiration": null,
+        "gasData": {
+            "budget": "28457880",
+            "price": "750",
+            "owner": null,
+            "payment": [
+                {
+                    "objectId": "0x0794be3f3016c73e67612032e88397dfc43798ba20b1c0f66769a74455a54947",
+                    "version": "486126455",
+                    "digest": "J9bKhGatNhtjoXvUnt28kCWV9kRsN3aToGi4MEXam9D4"
+                }
+            ]
+        },
+        "inputs": [{ "UnresolvedPure": { "value": 1000 } }],
+        "commands": []
+    }"#;
+
+    let input = Proto::SigningInput {
+        transaction_payload: TransactionType::raw_json(raw_json.into()),
+        private_key: PRIVATE_KEY_54E80D76.decode_hex().unwrap().into(),
+        ..Proto::SigningInput::default()
+    };
+
+    let mut signer = AnySignerHelper::<Proto::SigningOutput>::default();
+    let output = signer.sign(CoinType::Sui, input);
+
+    assert_eq!(output.error, SigningError::Error_invalid_params);
 }
 
 #[test]
