@@ -54,7 +54,7 @@ TEST(SuiSigner, RawJsonV2) {
     // The very same transaction in the version 1 format is covered by the Rust tests.
     const auto rawJson = R"({
         "version": 2,
-        "sender": "0xfc3af6dd6dc614cc6ee17974033d76116843536f9b3e0524b4d48c54bfb9472d",
+        "sender": "0x54e80d76d790c277f5a44f3ce92f53d26f5894892bf395dee6375988876be6b2",
         "expiration": null,
         "gasData": {
             "budget": "28457880",
@@ -74,7 +74,8 @@ TEST(SuiSigner, RawJsonV2) {
 
     Proto::SigningInput input;
     input.set_raw_json(rawJson);
-    auto privateKey = PrivateKey(parse_hex("3823dce5288ab55dd1c00d97e91933c613417fdb282a0b8b01a7f5f5a533b266"));
+    // The signer key must own the `sender` address, otherwise signing is rejected.
+    auto privateKey = PrivateKey(parse_hex("7e6682f7bf479ef0f627823cffd4e1a940a7af33e5fb39d9e0f631d2ecc5daff"));
     input.set_private_key(privateKey.bytes.data(), privateKey.bytes.size());
 
     Proto::SigningOutput output;
