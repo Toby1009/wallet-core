@@ -49,6 +49,11 @@ fn programmable(tx_data: &TransactionData) -> (&Vec<CallArg>, &Vec<Command>) {
 
 /// The version 1 and version 2 representations of the very same transaction must produce
 /// byte-identical `TransactionData`.
+///
+/// `aftermath_tx_1_v2.json` is the verbatim output of `Transaction.from(<v1 json>).toJSON()`
+/// run against `@mysten/sui` 2.22.1 - it is the real SDK serialization, not a hand-written
+/// approximation of the schema. Note it carries a `digest` field that the version 1 format
+/// does not have, which must be ignored.
 #[test]
 fn test_raw_json_v2_matches_v1() {
     let v1_json = include_str!("./fixtures/aftermath_tx_1.json");

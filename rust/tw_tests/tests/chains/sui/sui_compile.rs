@@ -128,6 +128,7 @@ fn test_sui_compile_raw_json() {
 
 /// The version 2 format emitted by `Transaction.toJSON()` of the `@mysten/sui` 2.x SDK
 /// must produce exactly the same transaction as its version 1 counterpart.
+/// The fixture is verbatim SDK output, generated with `@mysten/sui` 2.22.1.
 #[test]
 fn test_sui_compile_raw_json_v2() {
     let raw_json = Cow::Borrowed(include_str!("fixtures/aftermath_tx_1_v2.json"));
