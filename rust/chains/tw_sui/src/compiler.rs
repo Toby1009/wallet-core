@@ -89,9 +89,12 @@ impl SuiCompiler {
         let signature_info = SuiSignatureInfo::ed25519(&signature, &public_key);
 
         let unsigned_tx = base64::encode(&unsigned_tx_data, STANDARD);
+        let signature_bytes = signature_info.to_vec();
         Ok(Proto::SigningOutput {
             unsigned_tx: Cow::from(unsigned_tx),
-            signature: Cow::from(signature_info.to_base64()),
+            signature: Cow::from(base64::encode(&signature_bytes, STANDARD)),
+            unsigned_tx_bytes: Cow::from(unsigned_tx_data),
+            signature_bytes: Cow::from(signature_bytes),
             ..Proto::SigningOutput::default()
         })
     }

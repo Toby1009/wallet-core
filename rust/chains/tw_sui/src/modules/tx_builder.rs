@@ -60,6 +60,18 @@ impl<'a> TWTransactionBuilder<'a> {
     }
 
     fn sign_direct_from_proto(&self, sign_direct: &Proto::SignDirect<'_>) -> SigningResult<Data> {
+        // Raw bytes take precedence - they need no decoding at all, and that is how the
+        // gRPC API hands the transaction over.
+        if !sign_direct.unsigned_tx_bytes.is_empty() {
+            return Ok(sign_direct.unsigned_tx_bytes.to_vec());
+        }
+
+        if sign_direct.unsigned_tx_msg.is_empty() {
+            return SigningError::err(SigningErrorType::Error_invalid_params).context(
+                "Either 'unsigned_tx_bytes' or 'unsigned_tx_msg' must be provided in 'SignDirect'",
+            );
+        }
+
         base64::decode(&sign_direct.unsigned_tx_msg, STANDARD)
             .tw_err(SigningErrorType::Error_input_parse)
             .context("Error parsing Raw Unsigned TX message as base64")
