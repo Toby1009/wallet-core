@@ -28,6 +28,11 @@ message Amount {
 message SignDirect {
     // Obtain by calling any write RpcJson on SUI
     string unsigned_tx_msg = 1;
+
+    // Same as `unsigned_tx_msg`, but as raw bytes - no base64 round-trip needed when the
+    // transaction comes from the gRPC API, whose `Transaction.bcs.value` is already bytes.
+    // Takes precedence over `unsigned_tx_msg` when set.
+    bytes unsigned_tx_bytes = 2;
 }
 
 // Send `Coin<T>` to a list of addresses, where T can be any coin type, following a list of amounts.
@@ -152,6 +157,16 @@ message SigningOutput {
 
     // Error description.
     string error_message = 4;
+
+    /// BCS serialized `TransactionData` as raw bytes - the same value as `unsigned_tx`, but
+    /// without the base64 encoding. Pass it to `ExecuteTransactionRequest.transaction.bcs.value`
+    /// of the gRPC API.
+    bytes unsigned_tx_bytes = 5;
+
+    /// The 97-byte signature as raw bytes - the same value as `signature`, but without the
+    /// base64 encoding. Pass it to `ExecuteTransactionRequest.signatures[].bcs.value`
+    /// of the gRPC API.
+    bytes signature_bytes = 6;
 }
 
 // Message signing input.

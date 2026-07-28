@@ -36,9 +36,12 @@ impl SuiSigner {
         };
 
         let unsigned_tx = base64::encode(&preimage.unsigned_tx_data, STANDARD);
+        let signature_bytes = signature.to_vec();
         Ok(Proto::SigningOutput {
             unsigned_tx: Cow::from(unsigned_tx),
-            signature: Cow::from(signature.to_base64()),
+            signature: Cow::from(base64::encode(&signature_bytes, STANDARD)),
+            unsigned_tx_bytes: Cow::from(preimage.unsigned_tx_data),
+            signature_bytes: Cow::from(signature_bytes),
             ..Proto::SigningOutput::default()
         })
     }

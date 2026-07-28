@@ -7,6 +7,7 @@ use std::borrow::Cow;
 use crate::chains::sui::test_cases::{transfer_d4ay9tdb, PRIVATE_KEY_54E80D76, SENDER_54E80D76};
 use tw_any_coin::test_utils::sign_utils::{AnySignerHelper, CompilerHelper, PreImageHelper};
 use tw_coin_registry::coin_type::CoinType;
+use tw_encoding::base64::{self, STANDARD};
 use tw_encoding::hex::{DecodeHex, ToHex};
 use tw_keypair::ed25519;
 use tw_keypair::traits::{KeyPairTrait, SigningKeyTrait};
@@ -52,6 +53,16 @@ fn test_sui_compile_impl(args: SuiCompileArgs) {
     assert_eq!(output.error, SigningError::OK);
     assert_eq!(output.unsigned_tx, args.unsigned_tx_data);
     assert_eq!(output.signature, args.signature);
+    // The raw bytes must carry exactly the same value as their base64 counterparts.
+    // They are what `ExecuteTransactionRequest` of the gRPC API expects.
+    assert_eq!(
+        base64::encode(&output.unsigned_tx_bytes, STANDARD),
+        args.unsigned_tx_data
+    );
+    assert_eq!(
+        base64::encode(&output.signature_bytes, STANDARD),
+        args.signature
+    );
 }
 
 #[test]
@@ -75,6 +86,7 @@ fn test_sui_compile_transfer() {
 fn test_sui_compile_direct_transfer() {
     let direct = Proto::SignDirect {
         unsigned_tx_msg: transfer_d4ay9tdb::UNSIGNED_TX.into(),
+        ..Proto::SignDirect::default()
     };
 
     let input = Proto::SigningInput {

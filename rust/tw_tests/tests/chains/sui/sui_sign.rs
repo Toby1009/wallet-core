@@ -6,27 +6,64 @@ use crate::chains::sui::object_ref;
 use crate::chains::sui::test_cases::{transfer_d4ay9tdb, PRIVATE_KEY_54E80D76, SENDER_54E80D76};
 use tw_any_coin::test_utils::sign_utils::AnySignerHelper;
 use tw_coin_registry::coin_type::CoinType;
+use tw_encoding::base64::{self, STANDARD};
 use tw_encoding::hex::DecodeHex;
 use tw_proto::Common::Proto::SigningError;
 use tw_proto::Sui::Proto::{self, mod_SigningInput::OneOftransaction_payload as TransactionType};
 
 fn test_sign_direct_impl(unsigned_tx: &str, private_key: &str, expected_signature: &str) {
-    let direct = Proto::SignDirect {
+    // The base64 encoded transaction and the very same transaction passed as raw bytes -
+    // the latter is how the gRPC API hands it over - must give an identical result.
+    let base64_payload = Proto::SignDirect {
         unsigned_tx_msg: unsigned_tx.into(),
+        ..Proto::SignDirect::default()
+    };
+    let bytes_payload = Proto::SignDirect {
+        unsigned_tx_bytes: base64::decode(unsigned_tx, STANDARD).unwrap().into(),
+        ..Proto::SignDirect::default()
     };
 
+    for direct in [base64_payload, bytes_payload] {
+        let input = Proto::SigningInput {
+            transaction_payload: TransactionType::sign_direct_message(direct),
+            private_key: private_key.decode_hex().unwrap().into(),
+            ..Proto::SigningInput::default()
+        };
+
+        let mut signer = AnySignerHelper::<Proto::SigningOutput>::default();
+        let output = signer.sign(CoinType::Sui, input);
+
+        assert_eq!(output.error, SigningError::OK);
+        assert_eq!(output.unsigned_tx, unsigned_tx);
+        assert_eq!(output.signature, expected_signature);
+        // The raw bytes must carry exactly the same value as their base64 counterparts.
+        assert_eq!(
+            base64::encode(&output.unsigned_tx_bytes, STANDARD),
+            unsigned_tx
+        );
+        assert_eq!(
+            base64::encode(&output.signature_bytes, STANDARD),
+            expected_signature
+        );
+    }
+}
+
+/// Neither the base64 nor the raw bytes transaction is provided.
+#[test]
+fn test_sui_sign_direct_empty_payload() {
     let input = Proto::SigningInput {
-        transaction_payload: TransactionType::sign_direct_message(direct),
-        private_key: private_key.decode_hex().unwrap().into(),
+        transaction_payload: TransactionType::sign_direct_message(Proto::SignDirect::default()),
+        private_key: "3823dce5288ab55dd1c00d97e91933c613417fdb282a0b8b01a7f5f5a533b266"
+            .decode_hex()
+            .unwrap()
+            .into(),
         ..Proto::SigningInput::default()
     };
 
     let mut signer = AnySignerHelper::<Proto::SigningOutput>::default();
     let output = signer.sign(CoinType::Sui, input);
 
-    assert_eq!(output.error, SigningError::OK);
-    assert_eq!(output.unsigned_tx, unsigned_tx);
-    assert_eq!(output.signature, expected_signature);
+    assert_eq!(output.error, SigningError::Error_invalid_params);
 }
 
 #[test]
